@@ -1,0 +1,6 @@
+{
+  "name": "DentOps CRM",
+  "description": "Complete office CRM for dental billing teams covering employee HR records, daily attendance tracking, leave and payroll management, dental practices, insurance verification, claims and AR follow-up, and EOB payment posting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

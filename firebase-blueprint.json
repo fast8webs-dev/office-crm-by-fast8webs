@@ -1,0 +1,317 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator account record granting full office CRM access.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "hr_admin", "billing_manager"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "createdAt"]
+    },
+    "OfficeSetting": {
+      "title": "OfficeSetting",
+      "description": "Office configuration such as company name, shift start time, currency, and working days.",
+      "type": "object",
+      "properties": {
+        "officeName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "officeLocation": { "type": "string", "maxLength": 160 },
+        "defaultCurrency": { "type": "string", "enum": ["USD", "PKR"] },
+        "payrollCurrency": { "type": "string", "enum": ["PKR", "USD"] },
+        "shiftStart": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "shiftEnd": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "lateGraceMinutes": { "type": "number" },
+        "workingDaysPerMonth": { "type": "number" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeName", "defaultCurrency", "payrollCurrency", "shiftStart", "shiftEnd", "lateGraceMinutes", "workingDaysPerMonth", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Public directory record for an office employee (PII isolated in private subcollection).",
+      "type": "object",
+      "properties": {
+        "empCode": { "type": "string", "pattern": "^[A-Za-z0-9\\-_]{2,20}$", "maxLength": 20 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "department": { "type": "string", "enum": ["Billing & Claims", "Insurance Verification", "AR Follow-up", "Payment Posting", "Dental Coding", "Team Lead", "HR & Admin", "IT & Support"] },
+        "roleTitle": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "shift": { "type": "string", "enum": ["Morning", "Evening", "Night", "Remote"] },
+        "joinDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["active", "on_leave", "inactive"] },
+        "monthlyTarget": { "type": "number" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["empCode", "fullName", "department", "roleTitle", "shift", "joinDate", "status", "monthlyTarget", "ownerId", "createdAt", "updatedAt"]
+    },
+    "EmployeePrivate": {
+      "title": "EmployeePrivate",
+      "description": "Isolated PII and payroll details for an employee.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "emergencyContact": { "type": "string", "maxLength": 120 },
+        "baseSalary": { "type": "number" },
+        "salaryCurrency": { "type": "string", "enum": ["PKR", "USD"] },
+        "bankLast4": { "type": "string", "maxLength": 8 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "phone", "baseSalary", "salaryCurrency", "ownerId", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily employee clock-in and clock-out attendance record.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "empCode": { "type": "string", "maxLength": 20 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "shift": { "type": "string", "enum": ["Morning", "Evening", "Night", "Remote"] },
+        "checkInTime": { "type": "string", "maxLength": 10 },
+        "checkOutTime": { "type": "string", "maxLength": 10 },
+        "totalHours": { "type": "number" },
+        "status": { "type": "string", "enum": ["present", "late", "half_day", "wfh", "absent", "leave"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "employeeName", "empCode", "date", "shift", "status", "totalHours", "ownerId", "createdAt", "updatedAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Employee time-off and leave approval workflow record.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "empCode": { "type": "string", "maxLength": 20 },
+        "leaveType": { "type": "string", "enum": ["annual", "sick", "casual", "unpaid"] },
+        "startDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "endDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "days": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "employeeName", "empCode", "leaveType", "startDate", "endDate", "days", "reason", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "DentalPractice": {
+      "title": "DentalPractice",
+      "description": "Client dental clinic / provider office handled by the billing team.",
+      "type": "object",
+      "properties": {
+        "practiceCode": { "type": "string", "pattern": "^[A-Za-z0-9\\-_]{2,20}$", "maxLength": 20 },
+        "practiceName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "npi": { "type": "string", "maxLength": 20 },
+        "taxId": { "type": "string", "maxLength": 20 },
+        "pmsSoftware": { "type": "string", "enum": ["OpenDental", "Dentrix", "Eaglesoft", "Curve", "Carestream", "Other"] },
+        "state": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "feePercent": { "type": "number" },
+        "monthlyGoal": { "type": "number" },
+        "assignedBillerId": { "type": "string", "maxLength": 128 },
+        "assignedBillerName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "onboarding", "paused"] },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["practiceCode", "practiceName", "doctorName", "npi", "pmsSoftware", "state", "feePercent", "monthlyGoal", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "InsuranceVerification": {
+      "title": "InsuranceVerification",
+      "description": "Patient dental insurance eligibility and benefits verification record.",
+      "type": "object",
+      "properties": {
+        "practiceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "practiceName": { "type": "string", "maxLength": 140 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "patientDob": { "type": "string", "maxLength": 10 },
+        "appointmentDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "insurancePayer": { "type": "string", "maxLength": 120 },
+        "subscriberId": { "type": "string", "maxLength": 60 },
+        "groupNumber": { "type": "string", "maxLength": 60 },
+        "planType": { "type": "string", "enum": ["PPO", "HMO", "Medicaid", "Indemnity", "Medicare"] },
+        "annualMax": { "type": "number" },
+        "remainingBenefit": { "type": "number" },
+        "deductible": { "type": "number" },
+        "deductibleMet": { "type": "number" },
+        "preventivePct": { "type": "number" },
+        "basicPct": { "type": "number" },
+        "majorPct": { "type": "number" },
+        "waitingPeriod": { "type": "string", "maxLength": 60 },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "verified", "inactive", "issue"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["practiceId", "practiceName", "patientName", "appointmentDate", "insurancePayer", "planType", "annualMax", "remainingBenefit", "deductible", "deductibleMet", "preventivePct", "basicPct", "majorPct", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "DentalClaim": {
+      "title": "DentalClaim",
+      "description": "Insurance dental claim tracking CDT codes, billed/paid amounts, denials, and AR aging.",
+      "type": "object",
+      "properties": {
+        "claimNumber": { "type": "string", "pattern": "^[A-Za-z0-9\\-_]{2,40}$", "maxLength": 40 },
+        "practiceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "practiceName": { "type": "string", "maxLength": 140 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dateOfService": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "submittedDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "insurancePayer": { "type": "string", "maxLength": 120 },
+        "cdtCodes": { "type": "string", "maxLength": 160 },
+        "procedureSummary": { "type": "string", "maxLength": 240 },
+        "billedAmount": { "type": "number" },
+        "expectedAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "writeOffAmount": { "type": "number" },
+        "patientPortion": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "submitted", "pending_info", "denied", "appealed", "partial_paid", "paid"] },
+        "denialReason": { "type": "string", "maxLength": 300 },
+        "followUpDate": { "type": "string", "maxLength": 10 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["claimNumber", "practiceId", "practiceName", "patientName", "dateOfService", "submittedDate", "insurancePayer", "cdtCodes", "billedAmount", "expectedAmount", "paidAmount", "writeOffAmount", "patientPortion", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "PaymentPosting": {
+      "title": "PaymentPosting",
+      "description": "EOB / ERA insurance payment posting ledger entry.",
+      "type": "object",
+      "properties": {
+        "paymentRef": { "type": "string", "pattern": "^[A-Za-z0-9\\-_]{2,40}$", "maxLength": 40 },
+        "practiceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "practiceName": { "type": "string", "maxLength": 140 },
+        "claimId": { "type": "string", "maxLength": 128 },
+        "claimNumber": { "type": "string", "maxLength": 40 },
+        "payerName": { "type": "string", "maxLength": 120 },
+        "paymentMethod": { "type": "string", "enum": ["EFT", "Check", "Virtual Card", "Patient Card"] },
+        "checkDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "postedDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "amount": { "type": "number" },
+        "adjustmentAmount": { "type": "number" },
+        "postedByName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["posted", "reconciled", "unapplied"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentRef", "practiceId", "practiceName", "payerName", "paymentMethod", "checkDate", "postedDate", "amount", "adjustmentAmount", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "PayrollRun": {
+      "title": "PayrollRun",
+      "description": "Monthly employee salary and attendance-based payroll record.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "empCode": { "type": "string", "maxLength": 20 },
+        "month": { "type": "string", "pattern": "^\\d{4}-\\d{2}$", "maxLength": 7 },
+        "baseSalary": { "type": "number" },
+        "presentDays": { "type": "number" },
+        "absentDays": { "type": "number" },
+        "lateDays": { "type": "number" },
+        "deductions": { "type": "number" },
+        "bonus": { "type": "number" },
+        "netSalary": { "type": "number" },
+        "currency": { "type": "string", "enum": ["PKR", "USD"] },
+        "status": { "type": "string", "enum": ["draft", "approved", "paid"] },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "employeeName", "empCode", "month", "baseSalary", "presentDays", "absentDays", "lateDays", "deductions", "bonus", "netSalary", "currency", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "OfficeTask": {
+      "title": "OfficeTask",
+      "description": "Daily billing follow-up, verification, denial appeal, or HR task.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["ar_followup", "eligibility", "denial_appeal", "payment_posting", "hr_admin"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "dueDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "practiceName": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "done"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "priority", "dueDate", "status", "ownerId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted admin role assignment records."
+    },
+    "/officeSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/OfficeSetting" },
+      "description": "Workspace configuration document for office shifts, currency, and policies."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Office employee directory records without private PII or salary."
+    },
+    "/employees/{employeeId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/EmployeePrivate" },
+      "description": "Isolated employee PII (email, phone, address, emergency contact) and salary info."
+    },
+    "/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily attendance logs for office employees."
+    },
+    "/leaveRequests/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Employee leave requests and manager approvals."
+    },
+    "/practices/{practiceId}": {
+      "schema": { "$ref": "#/entities/DentalPractice" },
+      "description": "Client dental clinic practices serviced by the billing office."
+    },
+    "/verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/InsuranceVerification" },
+      "description": "Patient insurance eligibility and benefits verification sheets."
+    },
+    "/claims/{claimId}": {
+      "schema": { "$ref": "#/entities/DentalClaim" },
+      "description": "Dental insurance claims, denials, appeals, and AR aging records."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentPosting" },
+      "description": "EOB and ERA payment posting ledger entries."
+    },
+    "/payroll/{payrollId}": {
+      "schema": { "$ref": "#/entities/PayrollRun" },
+      "description": "Monthly attendance-linked payroll calculation records."
+    },
+    "/officeTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/OfficeTask" },
+      "description": "Daily dental billing and HR action queue."
+    }
+  }
+}

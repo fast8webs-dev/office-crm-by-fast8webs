@@ -1,0 +1,459 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'fast8webs@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(data) {
+      return isVerified() && data.ownerId == request.auth.uid;
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidNum(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidMonthStr(val) {
+      return val is string && val.size() == 7 && val.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function isValidTimeStr(val) {
+      return val is string && val.size() == 5 && val.matches('^\\d{2}:\\d{2}$');
+    }
+
+    function isValidCode(val, maxLen) {
+      return val is string && val.size() >= 2 && val.size() <= maxLen && val.matches('^[A-Za-z0-9\\-_]+$');
+    }
+
+    function immutableMeta() {
+      return incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+    }
+
+    function createMeta() {
+      return incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt']) &&
+        isValidStr(data.email, 3, 160) &&
+        isValidStr(data.displayName, 1, 120) &&
+        data.role in ['super_admin', 'hr_admin', 'billing_manager'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOfficeSetting(data) {
+      return data.keys().hasAll(['officeName', 'defaultCurrency', 'payrollCurrency', 'shiftStart', 'shiftEnd', 'lateGraceMinutes', 'workingDaysPerMonth', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['officeName', 'officeLocation', 'defaultCurrency', 'payrollCurrency', 'shiftStart', 'shiftEnd', 'lateGraceMinutes', 'workingDaysPerMonth', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.officeName, 2, 120) &&
+        isValidOptStr(data, 'officeLocation', 160) &&
+        data.defaultCurrency in ['USD', 'PKR'] &&
+        data.payrollCurrency in ['PKR', 'USD'] &&
+        isValidTimeStr(data.shiftStart) &&
+        isValidTimeStr(data.shiftEnd) &&
+        isValidNum(data.lateGraceMinutes, 0, 180) &&
+        isValidNum(data.workingDaysPerMonth, 1, 31) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['empCode', 'fullName', 'department', 'roleTitle', 'shift', 'joinDate', 'status', 'monthlyTarget', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['empCode', 'fullName', 'department', 'roleTitle', 'shift', 'joinDate', 'status', 'monthlyTarget', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidCode(data.empCode, 20) &&
+        isValidStr(data.fullName, 2, 120) &&
+        data.department in ['Billing & Claims', 'Insurance Verification', 'AR Follow-up', 'Payment Posting', 'Dental Coding', 'Team Lead', 'HR & Admin', 'IT & Support'] &&
+        isValidStr(data.roleTitle, 2, 100) &&
+        data.shift in ['Morning', 'Evening', 'Night', 'Remote'] &&
+        isValidDateStr(data.joinDate) &&
+        data.status in ['active', 'on_leave', 'inactive'] &&
+        isValidNum(data.monthlyTarget, 0, 100000) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeePrivate(data) {
+      return data.keys().hasAll(['email', 'phone', 'baseSalary', 'salaryCurrency', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'phone', 'address', 'emergencyContact', 'baseSalary', 'salaryCurrency', 'bankLast4', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.email, 0, 160) &&
+        isValidStr(data.phone, 0, 40) &&
+        isValidOptStr(data, 'address', 240) &&
+        isValidOptStr(data, 'emergencyContact', 120) &&
+        isValidNum(data.baseSalary, 0, 100000000) &&
+        data.salaryCurrency in ['PKR', 'USD'] &&
+        isValidOptStr(data, 'bankLast4', 8) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['employeeId', 'employeeName', 'empCode', 'date', 'shift', 'status', 'totalHours', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['employeeId', 'employeeName', 'empCode', 'date', 'shift', 'checkInTime', 'checkOutTime', 'totalHours', 'status', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.employeeId) &&
+        isValidStr(data.employeeName, 1, 120) &&
+        isValidStr(data.empCode, 1, 20) &&
+        isValidDateStr(data.date) &&
+        data.shift in ['Morning', 'Evening', 'Night', 'Remote'] &&
+        isValidOptStr(data, 'checkInTime', 10) &&
+        isValidOptStr(data, 'checkOutTime', 10) &&
+        isValidNum(data.totalHours, 0, 24) &&
+        data.status in ['present', 'late', 'half_day', 'wfh', 'absent', 'leave'] &&
+        isValidOptStr(data, 'notes', 300) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeave(data) {
+      return data.keys().hasAll(['employeeId', 'employeeName', 'empCode', 'leaveType', 'startDate', 'endDate', 'days', 'reason', 'status', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['employeeId', 'employeeName', 'empCode', 'leaveType', 'startDate', 'endDate', 'days', 'reason', 'status', 'reviewedBy', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.employeeId) &&
+        isValidStr(data.employeeName, 1, 120) &&
+        isValidStr(data.empCode, 1, 20) &&
+        data.leaveType in ['annual', 'sick', 'casual', 'unpaid'] &&
+        isValidDateStr(data.startDate) &&
+        isValidDateStr(data.endDate) &&
+        isValidNum(data.days, 0.5, 365) &&
+        isValidStr(data.reason, 2, 400) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isValidOptStr(data, 'reviewedBy', 120) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPractice(data) {
+      return data.keys().hasAll(['practiceCode', 'practiceName', 'doctorName', 'npi', 'pmsSoftware', 'state', 'feePercent', 'monthlyGoal', 'status', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['practiceCode', 'practiceName', 'doctorName', 'npi', 'taxId', 'pmsSoftware', 'state', 'phone', 'feePercent', 'monthlyGoal', 'assignedBillerId', 'assignedBillerName', 'status', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidCode(data.practiceCode, 20) &&
+        isValidStr(data.practiceName, 2, 140) &&
+        isValidStr(data.doctorName, 1, 120) &&
+        isValidStr(data.npi, 1, 20) &&
+        isValidOptStr(data, 'taxId', 20) &&
+        data.pmsSoftware in ['OpenDental', 'Dentrix', 'Eaglesoft', 'Curve', 'Carestream', 'Other'] &&
+        isValidStr(data.state, 1, 40) &&
+        isValidOptStr(data, 'phone', 40) &&
+        isValidNum(data.feePercent, 0, 50) &&
+        isValidNum(data.monthlyGoal, 0, 100000000) &&
+        isValidOptStr(data, 'assignedBillerId', 128) &&
+        isValidOptStr(data, 'assignedBillerName', 120) &&
+        data.status in ['active', 'onboarding', 'paused'] &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVerification(data) {
+      return data.keys().hasAll(['practiceId', 'practiceName', 'patientName', 'appointmentDate', 'insurancePayer', 'planType', 'annualMax', 'remainingBenefit', 'deductible', 'deductibleMet', 'preventivePct', 'basicPct', 'majorPct', 'status', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['practiceId', 'practiceName', 'patientName', 'patientDob', 'appointmentDate', 'insurancePayer', 'subscriberId', 'groupNumber', 'planType', 'annualMax', 'remainingBenefit', 'deductible', 'deductibleMet', 'preventivePct', 'basicPct', 'majorPct', 'waitingPeriod', 'verifiedByName', 'status', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.practiceId) &&
+        isValidStr(data.practiceName, 1, 140) &&
+        isValidStr(data.patientName, 2, 120) &&
+        isValidOptStr(data, 'patientDob', 10) &&
+        isValidDateStr(data.appointmentDate) &&
+        isValidStr(data.insurancePayer, 1, 120) &&
+        isValidOptStr(data, 'subscriberId', 60) &&
+        isValidOptStr(data, 'groupNumber', 60) &&
+        data.planType in ['PPO', 'HMO', 'Medicaid', 'Indemnity', 'Medicare'] &&
+        isValidNum(data.annualMax, 0, 1000000) &&
+        isValidNum(data.remainingBenefit, 0, 1000000) &&
+        isValidNum(data.deductible, 0, 100000) &&
+        isValidNum(data.deductibleMet, 0, 100000) &&
+        isValidNum(data.preventivePct, 0, 100) &&
+        isValidNum(data.basicPct, 0, 100) &&
+        isValidNum(data.majorPct, 0, 100) &&
+        isValidOptStr(data, 'waitingPeriod', 60) &&
+        isValidOptStr(data, 'verifiedByName', 120) &&
+        data.status in ['pending', 'in_progress', 'verified', 'inactive', 'issue'] &&
+        isValidOptStr(data, 'notes', 600) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClaim(data) {
+      return data.keys().hasAll(['claimNumber', 'practiceId', 'practiceName', 'patientName', 'dateOfService', 'submittedDate', 'insurancePayer', 'cdtCodes', 'billedAmount', 'expectedAmount', 'paidAmount', 'writeOffAmount', 'patientPortion', 'status', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['claimNumber', 'practiceId', 'practiceName', 'patientName', 'dateOfService', 'submittedDate', 'insurancePayer', 'cdtCodes', 'procedureSummary', 'billedAmount', 'expectedAmount', 'paidAmount', 'writeOffAmount', 'patientPortion', 'status', 'denialReason', 'followUpDate', 'assignedToName', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidCode(data.claimNumber, 40) &&
+        isValidId(data.practiceId) &&
+        isValidStr(data.practiceName, 1, 140) &&
+        isValidStr(data.patientName, 2, 120) &&
+        isValidDateStr(data.dateOfService) &&
+        isValidDateStr(data.submittedDate) &&
+        isValidStr(data.insurancePayer, 1, 120) &&
+        isValidStr(data.cdtCodes, 1, 160) &&
+        isValidOptStr(data, 'procedureSummary', 240) &&
+        isValidNum(data.billedAmount, 0, 10000000) &&
+        isValidNum(data.expectedAmount, 0, 10000000) &&
+        isValidNum(data.paidAmount, 0, 10000000) &&
+        isValidNum(data.writeOffAmount, 0, 10000000) &&
+        isValidNum(data.patientPortion, 0, 10000000) &&
+        data.status in ['draft', 'submitted', 'pending_info', 'denied', 'appealed', 'partial_paid', 'paid'] &&
+        isValidOptStr(data, 'denialReason', 300) &&
+        isValidOptStr(data, 'followUpDate', 10) &&
+        isValidOptStr(data, 'assignedToName', 120) &&
+        isValidOptStr(data, 'notes', 600) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['paymentRef', 'practiceId', 'practiceName', 'payerName', 'paymentMethod', 'checkDate', 'postedDate', 'amount', 'adjustmentAmount', 'status', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['paymentRef', 'practiceId', 'practiceName', 'claimId', 'claimNumber', 'payerName', 'paymentMethod', 'checkDate', 'postedDate', 'amount', 'adjustmentAmount', 'postedByName', 'status', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidCode(data.paymentRef, 40) &&
+        isValidId(data.practiceId) &&
+        isValidStr(data.practiceName, 1, 140) &&
+        isValidOptStr(data, 'claimId', 128) &&
+        isValidOptStr(data, 'claimNumber', 40) &&
+        isValidStr(data.payerName, 1, 120) &&
+        data.paymentMethod in ['EFT', 'Check', 'Virtual Card', 'Patient Card'] &&
+        isValidDateStr(data.checkDate) &&
+        isValidDateStr(data.postedDate) &&
+        isValidNum(data.amount, 0, 10000000) &&
+        isValidNum(data.adjustmentAmount, 0, 10000000) &&
+        isValidOptStr(data, 'postedByName', 120) &&
+        data.status in ['posted', 'reconciled', 'unapplied'] &&
+        isValidOptStr(data, 'notes', 400) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayroll(data) {
+      return data.keys().hasAll(['employeeId', 'employeeName', 'empCode', 'month', 'baseSalary', 'presentDays', 'absentDays', 'lateDays', 'deductions', 'bonus', 'netSalary', 'currency', 'status', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['employeeId', 'employeeName', 'empCode', 'month', 'baseSalary', 'presentDays', 'absentDays', 'lateDays', 'deductions', 'bonus', 'netSalary', 'currency', 'status', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.employeeId) &&
+        isValidStr(data.employeeName, 1, 120) &&
+        isValidStr(data.empCode, 1, 20) &&
+        isValidMonthStr(data.month) &&
+        isValidNum(data.baseSalary, 0, 100000000) &&
+        isValidNum(data.presentDays, 0, 31) &&
+        isValidNum(data.absentDays, 0, 31) &&
+        isValidNum(data.lateDays, 0, 31) &&
+        isValidNum(data.deductions, 0, 100000000) &&
+        isValidNum(data.bonus, 0, 100000000) &&
+        isValidNum(data.netSalary, 0, 200000000) &&
+        data.currency in ['PKR', 'USD'] &&
+        data.status in ['draft', 'approved', 'paid'] &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['title', 'category', 'priority', 'dueDate', 'status', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'category', 'priority', 'dueDate', 'assignedToName', 'practiceName', 'status', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.title, 2, 160) &&
+        data.category in ['ar_followup', 'eligibility', 'denial_appeal', 'payment_posting', 'hr_admin'] &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        isValidDateStr(data.dueDate) &&
+        isValidOptStr(data, 'assignedToName', 120) &&
+        isValidOptStr(data, 'practiceName', 140) &&
+        data.status in ['todo', 'in_progress', 'done'] &&
+        isValidOptStr(data, 'notes', 400) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Admins
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isVerified() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdmin(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(userId) && isAdmin() && isValidAdmin(incoming()) && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'email']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Office Settings
+    match /officeSettings/{settingId} {
+      allow get: if isValidId(settingId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(settingId) && isVerified() && isValidOfficeSetting(incoming()) && createMeta();
+      allow update: if isValidId(settingId) && isVerified() && isValidOfficeSetting(incoming()) && immutableMeta() && (isAdmin() || isOwner(existing())) && incoming().diff(existing()).affectedKeys().hasOnly(['officeName', 'officeLocation', 'defaultCurrency', 'payrollCurrency', 'shiftStart', 'shiftEnd', 'lateGraceMinutes', 'workingDaysPerMonth', 'updatedAt']);
+      allow delete: if isValidId(settingId) && (isAdmin() || isOwner(existing()));
+    }
+
+    // Employees (Directory - No PII/Salary)
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(employeeId) && isVerified() && isValidEmployee(incoming()) && createMeta();
+      allow update: if isValidId(employeeId) && isVerified() && isValidEmployee(incoming()) && immutableMeta() && (
+        isAdmin() ||
+        (isOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['empCode', 'fullName', 'department', 'roleTitle', 'shift', 'joinDate', 'status', 'monthlyTarget', 'updatedAt']))
+      );
+      allow delete: if isValidId(employeeId) && (isAdmin() || isOwner(existing()));
+
+      // Isolated PII & Salary Subcollection (Master Gate + Atomic Batch Safe)
+      match /private/{docId} {
+        allow get: if isValidId(employeeId) && isValidId(docId) && (isAdmin() || isOwner(existing()));
+        allow list: if isAdmin() || isOwner(existing());
+        allow create: if isValidId(employeeId) && isValidId(docId) && isVerified() && isValidEmployeePrivate(incoming()) && createMeta() &&
+          existsAfter(/databases/$(database)/documents/employees/$(employeeId)) &&
+          (isAdmin() || getAfter(/databases/$(database)/documents/employees/$(employeeId)).data.ownerId == request.auth.uid);
+        allow update: if isValidId(employeeId) && isValidId(docId) && isVerified() && isValidEmployeePrivate(incoming()) && immutableMeta() &&
+          exists(/databases/$(database)/documents/employees/$(employeeId)) &&
+          (isAdmin() || (isOwner(existing()) && get(/databases/$(database)/documents/employees/$(employeeId)).data.ownerId == request.auth.uid)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'address', 'emergencyContact', 'baseSalary', 'salaryCurrency', 'bankLast4', 'updatedAt']);
+        allow delete: if isValidId(employeeId) && isValidId(docId) && (isAdmin() || isOwner(existing()));
+      }
+    }
+
+    // Attendance Logs
+    match /attendance/{recordId} {
+      allow get: if isValidId(recordId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(recordId) && isVerified() && isValidAttendance(incoming()) && createMeta() &&
+        existsAfter(/databases/$(database)/documents/employees/$(incoming().employeeId));
+      allow update: if isValidId(recordId) && isVerified() && isValidAttendance(incoming()) && immutableMeta() && (
+        isAdmin() ||
+        (isOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['checkInTime', 'checkOutTime', 'totalHours', 'status', 'shift', 'notes', 'updatedAt']))
+      );
+      allow delete: if isValidId(recordId) && (isAdmin() || isOwner(existing()));
+    }
+
+    // Leave Requests
+    match /leaveRequests/{leaveId} {
+      allow get: if isValidId(leaveId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(leaveId) && isVerified() && isValidLeave(incoming()) && createMeta() &&
+        incoming().status == 'pending' &&
+        existsAfter(/databases/$(database)/documents/employees/$(incoming().employeeId));
+      allow update: if isValidId(leaveId) && isVerified() && isValidLeave(incoming()) && immutableMeta() && (
+        isAdmin() ||
+        (isOwner(existing()) && existing().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['leaveType', 'startDate', 'endDate', 'days', 'reason', 'status', 'reviewedBy', 'updatedAt']))
+      );
+      allow delete: if isValidId(leaveId) && (isAdmin() || (isOwner(existing()) && existing().status == 'pending'));
+    }
+
+    // Dental Practices (Client Clinics)
+    match /practices/{practiceId} {
+      allow get: if isValidId(practiceId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(practiceId) && isVerified() && isValidPractice(incoming()) && createMeta();
+      allow update: if isValidId(practiceId) && isVerified() && isValidPractice(incoming()) && immutableMeta() && (
+        isAdmin() ||
+        (isOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['practiceCode', 'practiceName', 'doctorName', 'npi', 'taxId', 'pmsSoftware', 'state', 'phone', 'feePercent', 'monthlyGoal', 'assignedBillerId', 'assignedBillerName', 'status', 'updatedAt']))
+      );
+      allow delete: if isValidId(practiceId) && (isAdmin() || isOwner(existing()));
+    }
+
+    // Insurance Eligibility & Benefits Verifications
+    match /verifications/{verificationId} {
+      allow get: if isValidId(verificationId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(verificationId) && isVerified() && isValidVerification(incoming()) && createMeta() &&
+        existsAfter(/databases/$(database)/documents/practices/$(incoming().practiceId));
+      allow update: if isValidId(verificationId) && isVerified() && isValidVerification(incoming()) && immutableMeta() && (
+        isAdmin() ||
+        (isOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['practiceId', 'practiceName', 'patientName', 'patientDob', 'appointmentDate', 'insurancePayer', 'subscriberId', 'groupNumber', 'planType', 'annualMax', 'remainingBenefit', 'deductible', 'deductibleMet', 'preventivePct', 'basicPct', 'majorPct', 'waitingPeriod', 'verifiedByName', 'status', 'notes', 'updatedAt']))
+      );
+      allow delete: if isValidId(verificationId) && (isAdmin() || isOwner(existing()));
+    }
+
+    // Dental Insurance Claims & AR Aging
+    match /claims/{claimId} {
+      allow get: if isValidId(claimId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(claimId) && isVerified() && isValidClaim(incoming()) && createMeta() &&
+        existsAfter(/databases/$(database)/documents/practices/$(incoming().practiceId));
+      allow update: if isValidId(claimId) && isVerified() && isValidClaim(incoming()) && immutableMeta() && (
+        isAdmin() ||
+        (isOwner(existing()) && existing().status != 'paid' && incoming().diff(existing()).affectedKeys().hasOnly(['claimNumber', 'practiceId', 'practiceName', 'patientName', 'dateOfService', 'submittedDate', 'insurancePayer', 'cdtCodes', 'procedureSummary', 'billedAmount', 'expectedAmount', 'paidAmount', 'writeOffAmount', 'patientPortion', 'status', 'denialReason', 'followUpDate', 'assignedToName', 'notes', 'updatedAt']))
+      );
+      allow delete: if isValidId(claimId) && (isAdmin() || (isOwner(existing()) && existing().status != 'paid'));
+    }
+
+    // EOB / ERA Payment Posting
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(paymentId) && isVerified() && isValidPayment(incoming()) && createMeta() &&
+        existsAfter(/databases/$(database)/documents/practices/$(incoming().practiceId));
+      allow update: if isValidId(paymentId) && isVerified() && isValidPayment(incoming()) && immutableMeta() && (
+        isAdmin() ||
+        (isOwner(existing()) && existing().status != 'reconciled' && incoming().diff(existing()).affectedKeys().hasOnly(['paymentRef', 'practiceId', 'practiceName', 'claimId', 'claimNumber', 'payerName', 'paymentMethod', 'checkDate', 'postedDate', 'amount', 'adjustmentAmount', 'postedByName', 'status', 'notes', 'updatedAt']))
+      );
+      allow delete: if isValidId(paymentId) && (isAdmin() || (isOwner(existing()) && existing().status != 'reconciled'));
+    }
+
+    // Monthly Payroll Runs
+    match /payroll/{payrollId} {
+      allow get: if isValidId(payrollId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(payrollId) && isVerified() && isValidPayroll(incoming()) && createMeta() &&
+        existsAfter(/databases/$(database)/documents/employees/$(incoming().employeeId));
+      allow update: if isValidId(payrollId) && isVerified() && isValidPayroll(incoming()) && immutableMeta() && (
+        isAdmin() ||
+        (isOwner(existing()) && existing().status != 'paid' && incoming().diff(existing()).affectedKeys().hasOnly(['presentDays', 'absentDays', 'lateDays', 'deductions', 'bonus', 'netSalary', 'status', 'updatedAt']))
+      );
+      allow delete: if isValidId(payrollId) && (isAdmin() || (isOwner(existing()) && existing().status != 'paid'));
+    }
+
+    // Office Tasks
+    match /officeTasks/{taskId} {
+      allow get: if isValidId(taskId) && (isAdmin() || isOwner(existing()));
+      allow list: if isAdmin() || isOwner(existing());
+      allow create: if isValidId(taskId) && isVerified() && isValidTask(incoming()) && createMeta();
+      allow update: if isValidId(taskId) && isVerified() && isValidTask(incoming()) && immutableMeta() && (
+        isAdmin() ||
+        (isOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'priority', 'dueDate', 'assignedToName', 'practiceName', 'status', 'notes', 'updatedAt']))
+      );
+      allow delete: if isValidId(taskId) && (isAdmin() || isOwner(existing()));
+    }
+  }
+}
